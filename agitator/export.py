@@ -85,6 +85,10 @@ def build_xlsx(case_name, inp, result, points, sweep) -> bytes:
             ("mu", "Viscosity", inp.mu, "Pa·s"), ("load", "Load fraction", inp.load, ""),
             ("nps", "Standard Np", inp.np_standard, ""), ("wds", "Standard W/D", inp.wd_standard, "")]:
         row(key, label, value, unit, True, "General")
+    if inp.tank_diameter:
+        ws.append(["Number of baffles (not used in power)", inp.baffle_count])
+        if inp.baffle_width:
+            ws.append(["Baffle width (not used in power)", inp.baffle_width, "m"])
     ws.append([])
     _header(ws, ["Calculation", "Value", "Unit"])
     row("n", "Speed n = N/60", "={N}/60", "rev/s")
@@ -139,7 +143,6 @@ def build_xlsx(case_name, inp, result, points, sweep) -> bytes:
     n = wb.create_sheet("Notes")
     _header(n, ["Warnings and assumptions"])
     for note in result.warnings + ASSUMPTIONS + [
-            "Reference method: MyEngineeringTools.com agitator power calculator workbook.",
             "The speed sweep holds values calculated by the app (not formulas)."]:
         n.append([None])
         _text(n.cell(n.max_row, 1), note)

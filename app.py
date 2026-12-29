@@ -99,10 +99,13 @@ with st.sidebar:
         method = st.selectbox("Interpolation", list(METHODS), format_func=METHODS.get, key="method")
         hold = st.checkbox("Use fμ = 1.0 above table range (with warning)", value=True)
 
-    with st.expander("Tank (optional, for power per volume)"):
-        use_tank = st.checkbox("Calculate P/V")
+    with st.expander("Tank and baffles (optional)"):
+        use_tank = st.checkbox("Include tank and baffles")
         tank_d = st.number_input("Tank diameter (m)", value=3.0, disabled=not use_tank)
         liquid_h = st.number_input("Liquid height (m)", value=3.0, disabled=not use_tank)
+        baffle_n = st.number_input("Number of baffles", 0, 12, 4, disabled=not use_tank)
+        baffle_w = st.number_input("Baffle width (m)", value=0.25, format="%.3f",
+                                   disabled=not use_tank or baffle_n == 0)
 
 tab_results, tab_graphs, tab_visual, tab_cases, tab_imp, tab_params = st.tabs(
     ["Results", "Graphs", "2D / 3D", "Saved cases", "Add impeller", "Parameters"])
@@ -141,7 +144,9 @@ inputs = Inputs(
     impeller=ss.impeller, category=imp["category"], np_standard=float(imp["np_standard"]),
     wd_standard=float(imp["wd_standard"]), load=ss.load, method=method, hold_above_range=hold,
     fmu_manual=fmu_manual if use_manual else None, exponent=exponent if override_exp else None,
-    tank_diameter=tank_d if use_tank else None, liquid_height=liquid_h if use_tank else None, **si)
+    tank_diameter=tank_d if use_tank else None, liquid_height=liquid_h if use_tank else None,
+    baffle_count=int(baffle_n) if use_tank else 4,
+    baffle_width=baffle_w if use_tank and baffle_n else None, **si)
 points = fmu_points(edited_fmu, imp["category"])
 
 try:
@@ -169,6 +174,10 @@ for key, label in [("D", "Impeller diameter"), ("W", "Blade width"), ("N", "Rota
     input_rows.append([label, entered])
 input_rows += [["Load fraction", f"{inputs.load:g}"], ["Standard Np", f"{inputs.np_standard:g}"],
                ["Standard W/D", f"{inputs.wd_standard:.6g}"]]
+if use_tank:
+    input_rows += [["Tank diameter", f"{tank_d:g} m"], ["Liquid height", f"{liquid_h:g} m"],
+                   ["Baffles", f"{inputs.baffle_count}" +
+                    (f" × {inputs.baffle_width:g} m wide" if inputs.baffle_width else "")]]
 
 max_rpm = max(inputs.N * 1.5, 10.0)
 sweep = rpm_sweep(inputs, points, np.linspace(max_rpm / 200, max_rpm, 200))
@@ -206,7 +215,8 @@ with tab_results:
         ss.cases[name] = {
             "inputs": {"impeller": inputs.impeller, "load": inputs.load, **si},
             "fmu_manual": inputs.fmu_manual,
-            "summary": {"Impeller": inputs.impeller, **si, "Re": v["Re"], "fμ": v.get("fmu"),
+            "summary": {"Impeller": inputs.impeller, **si, "Baffles": inputs.baffle_count,
+                        "Baffle width (m)": inputs.baffle_width, "Re": v["Re"], "fμ": v.get("fmu"),
                         "Np actual": v.get("Np_actual"), "Power kW": v.get("P_kW"),
                         "Motor kW": v.get("P_motor_kW")}}
         st.success(f"Saved '{name}'.")
@@ -239,8 +249,9 @@ with tab_graphs:
 
 with tab_visual:
     geometry = (inputs.category, inputs.D, inputs.W, int(imp["blades"]), float(imp["angle"]),
-                inputs.tank_diameter, inputs.liquid_height)
-    st.caption("Schematic views. Turn on the tank option in the sidebar to show the tank.")
+                inputs.tank_diameter, inputs.liquid_height,
+                inputs.baffle_count, inputs.baffle_width)
+    st.caption("Schematic views. Turn on 'Include tank and baffles' in the sidebar to show them.")
     st.plotly_chart(visuals.impeller_3d(*geometry))
     st.plotly_chart(visuals.impeller_2d(*geometry))
     rpm_axis, mu_axis, grid = visuals.power_grid(inputs, points)

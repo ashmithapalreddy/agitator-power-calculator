@@ -39,6 +39,8 @@ class Inputs:
     exponent: float | None = None      # None = Excel rule
     tank_diameter: float | None = None
     liquid_height: float | None = None
+    baffle_count: int = 4              # drawings and warnings only
+    baffle_width: float | None = None  # m; does not enter the power equations
 
 
 @dataclass
@@ -61,12 +63,19 @@ def validate(inp: Inputs) -> list[str]:
                 "Standard power number": inp.np_standard, "Standard W/D": inp.wd_standard}
     optional = {"Manual fμ": inp.fmu_manual, "Geometry exponent": inp.exponent,
                 "Tank diameter": inp.tank_diameter, "Liquid height": inp.liquid_height}
+    if inp.baffle_count and inp.baffle_width is not None:
+        optional["Baffle width"] = inp.baffle_width
     positive.update({k: v for k, v in optional.items() if v is not None})
     for name, v in positive.items():
         if v is None or not math.isfinite(v) or v <= 0:
             errors.append(f"{name} must be greater than zero.")
     if inp.load is None or not 0 < inp.load <= 1:
         errors.append("Load fraction must be greater than 0 and at most 1.")
+    if inp.baffle_count < 0:
+        errors.append("Number of baffles cannot be negative.")
+    if (inp.baffle_count and inp.baffle_width and inp.tank_diameter
+            and inp.baffle_width >= inp.tank_diameter / 2):
+        errors.append("Baffle width must be less than the tank radius.")
     if inp.method not in METHODS:
         errors.append(f"Unknown interpolation method: {inp.method}")
     return errors
@@ -139,6 +148,15 @@ def calculate(inp: Inputs, points) -> Result:
         r.warnings.append(f"W/D is {ratio:.2f} times the standard value; the geometry correction "
                           "may not be reliable that far from standard.")
 
+    if inp.baffle_count != 4:
+        r.warnings.append(f"The method assumes 4 baffles, but {inp.baffle_count} are entered. "
+                          "The calculated power does NOT account for this.")
+    if inp.baffle_count and inp.baffle_width and inp.tank_diameter:
+        share = inp.baffle_width / inp.tank_diameter
+        if not 1 / 12 - 1e-3 <= share <= 1 / 10 + 1e-3:
+            r.warnings.append(f"Baffle width is {share:.3f} × tank diameter; common practice is "
+                              "1/12 to 1/10. The calculated power does NOT account for this.")
+
     if inp.fmu_manual is not None:
         fmu, how = inp.fmu_manual, "manual entry"
         r.warnings.append(f"fμ = {fmu:g} was entered manually and is not from the table lookup.")
@@ -191,7 +209,8 @@ def rpm_sweep(inp: Inputs, points, rpm_values):
 
 
 ASSUMPTIONS = [
-    "Tank has 4 equally spaced baffles, running the height of the tank (workbook basis).",
+    "Tank has 4 equally spaced baffles, running the height of the tank.",
+    "Baffle number and width are used for drawings and warnings only; they do not change power.",
     "Fluid is Newtonian with constant density and viscosity.",
     "Motor capacity = agitator power / load fraction. Gearbox, seal and drive losses and "
     "start-up torque are not separately modelled.",

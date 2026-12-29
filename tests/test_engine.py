@@ -78,3 +78,13 @@ def test_add_and_delete_impeller(tmp_path, monkeypatch):
             database.add_impeller(bad, "Pitched blade", 3, 0.2, 1.1, 45)
     database.delete_impeller("P-3")
     assert "P-3" not in database.load_impellers().index
+
+
+def test_baffles_warn_but_do_not_change_power():
+    a = calculate(SAMPLE, PITCHED)
+    b = calculate(replace(SAMPLE, baffle_count=2, baffle_width=0.5, tank_diameter=3,
+                          liquid_height=3), PITCHED)
+    assert a.values["P"] == b.values["P"]
+    assert not a.warnings[1:] and len(b.warnings) == len(a.warnings) + 2
+    with pytest.raises(ValueError):
+        calculate(replace(SAMPLE, baffle_width=1.6, tank_diameter=3), PITCHED)

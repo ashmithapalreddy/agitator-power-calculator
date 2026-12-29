@@ -7,7 +7,17 @@ from plotly.subplots import make_subplots
 
 from .engine import calculate
 
-BLADE, SHAFT, TANK = "#1f77b4", "#555555", "#999999"
+BLADE, SHAFT, TANK, BAFFLE = "#1f77b4", "#555555", "#999999", "#d62728"
+
+
+def _baffles(count, width, tank_d):
+    """Inner and outer (x, y) of each baffle, equally spaced and offset from the blades."""
+    if not (count and width and tank_d):
+        return
+    for k in range(int(count)):
+        th = 2 * np.pi * k / count + np.pi / 4
+        radial = np.array([np.cos(th), np.sin(th)])
+        yield radial * (tank_d / 2 - width), radial * tank_d / 2
 
 
 def _proportions(category, D):
@@ -29,7 +39,8 @@ def _blades(D, W, count, angle, category):
                         radial * R + across, radial * inner + across])
 
 
-def impeller_3d(category, D, W, blades, angle, tank_d=None, liquid_h=None):
+def impeller_3d(category, D, W, blades, angle, tank_d=None, liquid_h=None,
+                baffle_count=0, baffle_width=None):
     R, hub, _, disc = _proportions(category, D)
     fig = go.Figure()
 
@@ -60,13 +71,19 @@ def impeller_3d(category, D, W, blades, angle, tank_d=None, liquid_h=None):
         cylinder(disc, -0.01 * D, 0.01 * D, TANK, "Disc")
     if tank_d and liquid_h:
         cylinder(tank_d / 2, -0.2 * liquid_h, 0.8 * liquid_h, TANK, "Tank (liquid)", 0.15)
+    if liquid_h:
+        lo, hi = -0.2 * liquid_h, 0.8 * liquid_h
+        for a, b in _baffles(baffle_count, baffle_width, tank_d):
+            mesh([[*a, lo], [*b, lo], [*b, hi], [*a, hi]], [0, 0], [1, 2], [2, 3], BAFFLE, 0.7,
+                 "Baffle")
     fig.update_layout(scene_aspectmode="data", height=520, showlegend=False,
                       margin=dict(l=0, r=0, t=30, b=0), title="3D impeller view (drag to rotate)",
                       scene=dict(xaxis_title="x (m)", yaxis_title="y (m)", zaxis_title="z (m)"))
     return fig
 
 
-def impeller_2d(category, D, W, blades, angle, tank_d=None, liquid_h=None):
+def impeller_2d(category, D, W, blades, angle, tank_d=None, liquid_h=None,
+                baffle_count=0, baffle_width=None):
     R, hub, _, disc = _proportions(category, D)
     fig = make_subplots(rows=2, cols=1, subplot_titles=("Top view", "Side view"),
                         vertical_spacing=0.1)
@@ -81,6 +98,12 @@ def impeller_2d(category, D, W, blades, angle, tank_d=None, liquid_h=None):
 
     if tank_d:
         circle(tank_d / 2, 1, TANK, False)
+    for a, b in _baffles(baffle_count, baffle_width, tank_d):
+        shape([a[0], b[0]], [a[1], b[1]], 1, BAFFLE, False)
+        if liquid_h:
+            lo, hi = -0.2 * liquid_h, 0.8 * liquid_h
+            # seen from the side; a baffle pointing at the viewer shows as a line
+            shape([a[0], b[0], b[0], a[0], a[0]], [lo, lo, hi, hi, lo], 2, BAFFLE, False)
     if disc:
         circle(disc, 1, TANK, True)
     for quad in _blades(D, W, blades, angle, category):
