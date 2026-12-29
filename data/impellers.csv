@@ -1,0 +1,6 @@
+type,category,blades,wd_standard,np_standard,angle
+P-4,Pitched blade,4,0.2,1.37,45
+P-6,Pitched blade,6,0.2,1.70,45
+S-4,Straight blade,4,0.16666666666666666,2.96,90
+S-6,Straight blade,6,0.16666666666666666,3.86,90
+D-6,Disc type,6,0.2,5.46,90
